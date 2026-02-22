@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0a0a0f">
+<title>EmotionAI Mobile</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@600;700;800&display=swap');
+
+  :root {
+    --bg:      #0a0a0f;
+    --surface: #12121a;
+    --card:    #1a1a28;
+    --border:  #2a2a40;
+    --accent:  #e94560;
+    --accent2: #7c3aed;
+    --teal:    #06d6a0;
+    --gold:    #f5a623;
+    --text:    #f0f0f8;
+    --muted:   #6b7280;
+    --mono:    'Space Mono', monospace;
+    --display: 'Syne', sans-serif;
+    /* Safe area for notch/home bar */
+    --safe-top:    env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--display);
+    overflow: hidden; /* full-screen feel */
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  /* ── FULL SCREEN LAYOUT ── */
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh; /* dynamic viewport height */
+    padding-top: var(--safe-top);
+    padding-bottom: var(--safe-bottom);
+  }
+
+  /* ── HEADER ── */
+  .header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: .6rem 1rem;
+    background: rgba(10,10,15,.9);
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(10px);
+    flex-shrink: 0; z-index: 10;
+  }
+  .logo {
+    display: flex; align-items: center; gap: .5rem;
+    font-size: 1.1rem; font-weight: 800;
+  }
+  .logo-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+    animation: pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse { 50% { transform: scale(1.5); box-shadow: 0 0 20px var(--accent); } }
+
+  .live-badge {
+    font-family: var(--mono); font-size: .55rem;
+    padding: .2rem .5rem; border-radius: 999px;
+    background: rgba(233,69,96,.15); border: 1px solid var(--accent);
+    color: var(--accent); text-transform: uppercase; letter-spacing: .1em;
+  }
+  .live-badge.on {
+    background: rgba(6,214,160,.15); border-color: var(--teal);
+    color: var(--teal); animation: blink 1s ease-in-out infinite;
+  }
+  @keyframes blink { 50% { opacity: .5; } }
+
+  /* ── VIDEO AREA — takes remaining space ── */
+  .video-area {
+    position: relative; flex: 1; overflow: hidden;
+    background: #000;
+  }
+
+  video#cam {
+    width: 100%; height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1); /* selfie mirror */
+    display: block;
+  }
+
+  canvas#overlay {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+    transform: scaleX(-1);
+  }
+
+  /* placeholder */
+  .placeholder {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 1rem; padding: 2rem;
+    background: var(--surface);
+  }
+  .ph-icon { font-size: 3.5rem; opacity: .4; animation: float 3s ease-in-out infinite; }
+  @keyframes float { 50% { transform: translateY(-6px); } }
+  .ph-text {
+    font-family: var(--mono); font-size: .7rem; color: var(--muted);
+    text-align: center; line-height: 1.6; text-transform: uppercase; letter-spacing: .06em;
+  }
+
+  /* scan line */
+  .scanline {
+    position: absolute; left: 0; right: 0; height: 2px; pointer-events: none;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: 0; z-index: 5;
+  }
+  .running .scanline {
+    opacity: .35; animation: scan 2.5s linear infinite;
+  }
+  @keyframes scan { from { top: 0%; } to { top: 100%; } }
+
+  /* corner brackets overlay */
+  .corner-tl, .corner-br {
+    position: absolute; width: 24px; height: 24px;
+    border-color: var(--accent); border-style: solid;
+    pointer-events: none; z-index: 6;
+  }
+  .corner-tl { top: 10px; left: 10px; border-width: 2px 0 0 2px; border-radius: 3px 0 0 0; }
+  .corner-br { bottom: 10px; right: 10px; border-width: 0 2px 2px 0; border-radius: 0 0 3px 0; }
+
+  /* ── BOTTOM PANEL ── */
+  .bottom-panel {
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  /* Emotion strip */
+  .emotion-strip {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: .7rem 1rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .emotion-left {
+    display: flex; align-items: center; gap: .75rem;
+  }
+  .big-emoji {
+    font-size: 2.8rem; line-height: 1;
+    transition: transform .3s cubic-bezier(.34,1.56,.64,1);
+  }
+  .big-emoji.pop { transform: scale(1.35); }
+
+  .emotion-info {}
+  .emotion-label {
+    font-size: 1.3rem; font-weight: 800; letter-spacing: -.02em;
+    transition: color .3s;
+  }
+  .emotion-conf {
+    font-family: var(--mono); font-size: .65rem; color: var(--muted);
+    margin-top: .1rem;
+  }
+
+  .conf-bar-wrap { flex: 1; margin-left: 1rem; }
+  .conf-bar-bg {
+    height: 5px; background: var(--border); border-radius: 999px; overflow: hidden;
+  }
+  .conf-bar-fill {
+    height: 100%; width: 0%; border-radius: 999px;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    transition: width .5s cubic-bezier(.4,0,.2,1);
+    box-shadow: 0 0 6px var(--accent);
+  }
+
+  /* Prob bars - horizontal scrollable */
+  .proba-scroll {
+    display: flex; gap: .5rem;
+    padding: .5rem 1rem;
+    overflow-x: auto; overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .proba-scroll::-webkit-scrollbar { display: none; }
+
+  .proba-chip {
+    flex-shrink: 0;
+    display: flex; flex-direction: column; align-items: center; gap: .25rem;
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; padding: .4rem .6rem;
+    min-width: 52px;
+    transition: border-color .3s, background .3s;
+  }
+  .proba-chip.active {
+    border-color: var(--accent);
+    background: rgba(233,69,96,.1);
+  }
+  .proba-chip-emoji { font-size: 1.2rem; }
+  .proba-chip-pct {
+    font-family: var(--mono); font-size: .6rem; color: var(--muted);
+  }
+  .proba-chip-bar {
+    width: 100%; height: 3px; background: var(--border); border-radius: 999px; overflow: hidden;
+  }
+  .proba-chip-fill {
+    height: 100%; width: 0%; border-radius: 999px;
+    transition: width .4s ease;
+  }
+
+  /* Controls */
+  .controls {
+    display: flex; gap: .5rem;
+    padding: .6rem 1rem;
+  }
+  .btn {
+    flex: 1; padding: .7rem .5rem;
+    border: none; border-radius: 10px;
+    font-family: var(--display); font-weight: 700; font-size: .85rem;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    gap: .4rem; transition: all .2s; -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  .btn-start  { background: var(--accent); color: #fff; box-shadow: 0 4px 18px rgba(233,69,96,.35); }
+  .btn-stop   { background: var(--card); color: var(--text); border: 1px solid var(--border); }
+  .btn-snap   { background: var(--card); color: var(--text); border: 1px solid var(--border); flex: 0; padding: .7rem .9rem; }
+  .btn-cam    { background: var(--card); color: var(--text); border: 1px solid var(--border); flex: 0; padding: .7rem .9rem; }
+  .btn:active { transform: scale(.96); }
+  .btn:disabled { opacity: .3; pointer-events: none; }
+
+  /* History dots */
+  .history-row {
+    display: flex; gap: .3rem;
+    padding: .35rem 1rem .5rem;
+    overflow-x: auto; scrollbar-width: none;
+  }
+  .history-row::-webkit-scrollbar { display: none; }
+  .h-dot {
+    width: 24px; height: 24px; border-radius: 5px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center; font-size: .75rem;
+    background: var(--card);
+    animation: popIn .25s cubic-bezier(.34,1.56,.64,1);
+  }
+  @keyframes popIn { from { transform: scale(0); } }
+  .h-dot.latest { background: rgba(233,69,96,.2); border: 1px solid rgba(233,69,96,.4); }
+
+  /* ── PERMISSION ERROR SCREEN ── */
+  .perm-screen {
+    position: fixed; inset: 0; z-index: 100;
+    background: var(--bg);
+    display: none;
+    flex-direction: column; align-items: center; justify-content: center;
+    padding: 2rem; text-align: center; gap: 1.2rem;
+  }
+  .perm-screen.show { display: flex; }
+  .perm-icon { font-size: 3rem; }
+  .perm-title { font-size: 1.4rem; font-weight: 800; color: var(--accent); }
+  .perm-body {
+    font-family: var(--mono); font-size: .72rem; color: var(--muted);
+    line-height: 1.7; max-width: 320px;
+  }
+  .perm-steps {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 1rem 1.2rem;
+    text-align: left; width: 100%; max-width: 340px;
+  }
+  .perm-step {
+    font-family: var(--mono); font-size: .68rem; color: var(--text);
+    padding: .35rem 0; border-bottom: 1px solid var(--border);
+    display: flex; gap: .6rem; align-items: flex-start; line-height: 1.5;
+  }
+  .perm-step:last-child { border-bottom: none; }
+  .step-n {
+    background: var(--accent); color: #fff;
+    width: 18px; height: 18px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: .6rem; font-weight: 700; flex-shrink: 0; margin-top: .05rem;
+  }
+  .perm-retry {
+    background: var(--accent); color: #fff;
+    border: none; border-radius: 10px;
+    padding: .8rem 2rem; font-family: var(--display);
+    font-weight: 700; font-size: .9rem; cursor: pointer;
+    width: 100%; max-width: 340px;
+  }
+  .perm-https {
+    background: rgba(245,166,35,.08); border: 1px solid var(--gold);
+    border-radius: 10px; padding: .8rem 1rem;
+    font-family: var(--mono); font-size: .65rem; color: var(--gold);
+    line-height: 1.6; max-width: 340px; text-align: left;
+  }
+
+  /* ── FLASH ── */
+  .flash {
+    position: fixed; inset: 0; background: #fff; opacity: 0;
+    pointer-events: none; z-index: 200;
+    transition: opacity .05s;
+  }
+  .flash.active { opacity: .7; }
+
+  /* ── TOAST ── */
+  .toast {
+    position: fixed; bottom: calc(var(--safe-bottom) + 1rem);
+    left: 50%; transform: translateX(-50%) translateY(120%);
+    background: var(--card); border: 1px solid var(--teal);
+    color: var(--teal); font-family: var(--mono); font-size: .7rem;
+    padding: .55rem 1.2rem; border-radius: 999px;
+    transition: transform .3s cubic-bezier(.34,1.56,.64,1);
+    z-index: 99; white-space: nowrap; pointer-events: none;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<!-- PERMISSION ERROR SCREEN -->
+<div class="perm-screen" id="permScreen">
+  <div class="perm-icon">🔒</div>
+  <div class="perm-title">Accès caméra refusé</div>
+  <div class="perm-body">
+    Les navigateurs mobiles bloquent la caméra pour deux raisons principales : permissions refusées ou page non sécurisée (HTTP).
+  </div>
+
+  <div class="perm-https">
+    ⚠️ <strong>Cause principale sur mobile :</strong><br>
+    La caméra nécessite <strong>HTTPS</strong>. Un fichier HTML ouvert depuis votre téléphone (file://) ou via HTTP simple sera bloqué.<br><br>
+    ✅ <strong>Solution recommandée :</strong> Hébergez ce fichier sur <strong>GitHub Pages</strong> (gratuit, HTTPS auto) ou utilisez <strong>ngrok</strong> sur votre PC.
+  </div>
+
+  <div class="perm-steps">
+    <div class="perm-step">
+      <span class="step-n">1</span>
+      <span><strong>iPhone/Safari :</strong> Réglages → Safari → Caméra → Autoriser</span>
+    </div>
+    <div class="perm-step">
+      <span class="step-n">2</span>
+      <span><strong>Android/Chrome :</strong> Appuyez sur 🔒 dans la barre d'adresse → Autorisations → Caméra → Autoriser</span>
+    </div>
+    <div class="perm-step">
+      <span class="step-n">3</span>
+      <span><strong>Rechargez la page</strong> après avoir accordé la permission</span>
+    </div>
+    <div class="perm-step">
+      <span class="step-n">4</span>
+      <span><strong>Si HTTP/file:// :</strong> Hébergez sur GitHub Pages ou lancez depuis ngrok (voir instructions ci-dessous)</span>
+    </div>
+  </div>
+
+  <button class="perm-retry" onclick="retryCamera()">🔄 Réessayer</button>
+</div>
+
+<!-- MAIN APP -->
+<div class="app">
+  <!-- Header -->
+  <div class="header">
+    <div class="logo">
+      <div class="logo-dot"></div>
+      EmotionAI
+    </div>
+    <div style="display:flex;gap:.4rem;align-items:center">
+      <span class="live-badge" id="liveBadge">OFFLINE</span>
+    </div>
+  </div>
+
+  <!-- Video -->
+  <div class="video-area" id="videoArea">
+    <div class="scanline" id="scanline"></div>
+    <div class="corner-tl"></div>
+    <div class="corner-br"></div>
+
+    <div class="placeholder" id="placeholder">
+      <div class="ph-icon">📱</div>
+      <div class="ph-text">
+        Appuyez sur Démarrer<br>pour activer la caméra<br><br>
+        <span style="color:var(--accent);font-size:.65rem">⚠ Nécessite HTTPS ou localhost</span>
+      </div>
+    </div>
+
+    <video id="cam" autoplay muted playsinline webkit-playsinline></video>
+    <canvas id="overlay"></canvas>
+  </div>
+
+  <!-- Bottom Panel -->
+  <div class="bottom-panel">
+
+    <!-- Emotion strip -->
+    <div class="emotion-strip">
+      <div class="emotion-left">
+        <div class="big-emoji" id="bigEmoji">😶</div>
+        <div class="emotion-info">
+          <div class="emotion-label" id="emotionLabel" style="color:var(--muted)">En attente</div>
+          <div class="emotion-conf" id="emotionConf">Confiance : —</div>
+        </div>
+      </div>
+      <div class="conf-bar-wrap">
+        <div class="conf-bar-bg">
+          <div class="conf-bar-fill" id="confBar"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Probability chips -->
+    <div class="proba-scroll" id="probaScroll"></div>
+
+    <!-- History -->
+    <div class="history-row" id="historyRow"></div>
+
+    <!-- Controls -->
+    <div class="controls">
+      <button class="btn btn-start" id="btnStart" onclick="startCamera()">▶ Démarrer</button>
+      <button class="btn btn-stop"  id="btnStop"  onclick="stopCamera()"  disabled>◼ Stop</button>
+      <button class="btn btn-snap"  id="btnSnap"  onclick="takeSnap()"    disabled title="Photo">📸</button>
+      <button class="btn btn-cam"   id="btnFlip"  onclick="flipCamera()"  disabled title="Flip">🔄</button>
+    </div>
+  </div>
+</div>
+
+<div class="flash" id="flash"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ── DATA ──────────────────────────────────────────────────────
+const EMOTIONS = [
+  { name:'Colère',    emoji:'😡', color:'#ef4444' },
+  { name:'Dégoût',   emoji:'🤢', color:'#84cc16' },
+  { name:'Peur',     emoji:'😨', color:'#8b5cf6' },
+  { name:'Joie',     emoji:'😊', color:'#22c55e' },
+  { name:'Tristesse',emoji:'😢', color:'#3b82f6' },
+  { name:'Surprise', emoji:'😲', color:'#f59e0b' },
+  { name:'Neutre',   emoji:'😐', color:'#6b7280' },
+];
+
+// ── STATE ─────────────────────────────────────────────────────
+let stream       = null;
+let running      = false;
+let rafId        = null;
+let facingMode   = 'user';   // 'user' = front, 'environment' = back
+const smoothWin  = 5;
+const recentProbs = [];
+let frameCount   = 0;
+let history      = [];
+let emotionCounts = new Array(7).fill(0);
+let confSum = 0, confN = 0;
+let lastTime = performance.now();
+
+// ── BUILD PROBABILITY CHIPS ───────────────────────────────────
+const probaScroll = document.getElementById('probaScroll');
+EMOTIONS.forEach((em, i) => {
+  const chip = document.createElement('div');
+  chip.className = 'proba-chip';
+  chip.id = 'chip' + i;
+  chip.innerHTML = `
+    <div class="proba-chip-emoji">${em.emoji}</div>
+    <div class="proba-chip-bar">
+      <div class="proba-chip-fill" id="chipFill${i}" style="background:${em.color}"></div>
+    </div>
+    <div class="proba-chip-pct" id="chipPct${i}">0%</div>
+  `;
+  probaScroll.appendChild(chip);
+});
+
+// ── SIMULATED CNN INFERENCE ───────────────────────────────────
+// Replace model.predict() here when TF.js model is ready
+function simulateInference() {
+  let probs = EMOTIONS.map(() => Math.random() * 0.04);
+  const t = performance.now() / 1000;
+  // Cycle through emotions slowly + random noise for realism
+  const dom = Math.floor((Math.sin(t * 0.12) * 0.5 + 0.5) * EMOTIONS.length) % EMOTIONS.length;
+  probs[dom] += 0.55 + Math.random() * 0.28;
+  const sum = probs.reduce((a,b) => a+b, 0);
+  return probs.map(p => p/sum);
+}
+
+// ── FACE DETECTION (simple demo — replace with face-api.js) ──
+function detectFace(video) {
+  if (!video.videoWidth) return null;
+  const w = video.videoWidth, h = video.videoHeight;
+  // Center region (simulates typical selfie framing)
+  const fw = Math.floor(w * 0.48);
+  const fh = Math.floor(h * 0.58);
+  return { x: Math.floor((w-fw)/2), y: Math.floor(h*0.05), w:fw, h:fh };
+}
+
+// ── CANVAS OVERLAY ────────────────────────────────────────────
+const video   = document.getElementById('cam');
+const canvas  = document.getElementById('overlay');
+const ctx     = canvas.getContext('2d');
+
+function syncCanvas() {
+  const r = canvas.parentElement.getBoundingClientRect();
+  canvas.width  = r.width;
+  canvas.height = r.height;
+}
+
+function drawBox(face, emotion, conf, sx, sy) {
+  if (!face) return;
+  const x = face.x*sx, y = face.y*sy, w = face.w*sx, h = face.h*sy;
+  const col = emotion.color;
+
+  ctx.save();
+  ctx.shadowColor = col; ctx.shadowBlur = 18;
+  ctx.strokeStyle = col; ctx.lineWidth = 2.5;
+  ctx.strokeRect(x, y, w, h);
+  ctx.restore();
+
+  // Label
+  const label = `${emotion.emoji} ${emotion.name}  ${Math.round(conf*100)}%`;
+  ctx.font = 'bold 15px Syne, sans-serif';
+  const tw = ctx.measureText(label).width;
+  const lh = 28, lx = x, ly = y > lh+4 ? y-lh-4 : y+h+4;
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.roundRect(lx, ly, tw+14, lh, 5);
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.fillText(label, lx+7, ly+lh-8);
+
+  // Corners
+  const cL=18, cW=2.5;
+  ctx.strokeStyle='#fff'; ctx.lineWidth=cW;
+  [[x,y,1,1],[x+w,y,-1,1],[x,y+h,1,-1],[x+w,y+h,-1,-1]].forEach(([cx,cy,dx,dy])=>{
+    ctx.beginPath();
+    ctx.moveTo(cx+dx*cL, cy); ctx.lineTo(cx,cy); ctx.lineTo(cx,cy+dy*cL);
+    ctx.stroke();
+  });
+}
+
+// ── SMOOTH ────────────────────────────────────────────────────
+function smooth(probs) {
+  recentProbs.push([...probs]);
+  if (recentProbs.length > smoothWin) recentProbs.shift();
+  const out = new Array(EMOTIONS.length).fill(0);
+  recentProbs.forEach(p => p.forEach((v,i) => out[i]+=v));
+  return out.map(v => v/recentProbs.length);
+}
+
+// ── UPDATE UI ─────────────────────────────────────────────────
+let lastTopIdx = -1;
+function updateUI(smoothed) {
+  const topIdx = smoothed.indexOf(Math.max(...smoothed));
+  const conf   = smoothed[topIdx];
+  const em     = EMOTIONS[topIdx];
+
+  // Hero
+  const emojiEl = document.getElementById('bigEmoji');
+  if (topIdx !== lastTopIdx) {
+    emojiEl.textContent = em.emoji;
+    emojiEl.classList.remove('pop');
+    requestAnimationFrame(() => emojiEl.classList.add('pop'));
+    setTimeout(() => emojiEl.classList.remove('pop'), 300);
+    lastTopIdx = topIdx;
+  }
+  document.getElementById('emotionLabel').textContent = em.name;
+  document.getElementById('emotionLabel').style.color  = em.color;
+  document.getElementById('emotionConf').textContent   = `Confiance : ${Math.round(conf*100)}%`;
+
+  const bar = document.getElementById('confBar');
+  bar.style.width      = (conf*100)+'%';
+  bar.style.background = `linear-gradient(90deg,${em.color},var(--accent2))`;
+  bar.style.boxShadow  = `0 0 8px ${em.color}`;
+
+  // Chips
+  smoothed.forEach((p,i) => {
+    const fill = document.getElementById('chipFill'+i);
+    const pct  = document.getElementById('chipPct'+i);
+    const chip = document.getElementById('chip'+i);
+    if(fill) fill.style.width = (p*100).toFixed(1)+'%';
+    if(pct)  pct.textContent  = (p*100).toFixed(0)+'%';
+    if(chip) chip.classList.toggle('active', i===topIdx);
+  });
+
+  // History
+  history.push(em.emoji);
+  if (history.length > 40) history.shift();
+  renderHistory();
+
+  // Stats
+  emotionCounts[topIdx]++;
+  confSum += conf; confN++;
+}
+
+function renderHistory() {
+  const row = document.getElementById('historyRow');
+  row.innerHTML = '';
+  history.forEach((emoji, i) => {
+    const d = document.createElement('div');
+    d.className = 'h-dot' + (i===history.length-1 ? ' latest' : '');
+    d.textContent = emoji;
+    row.appendChild(d);
+  });
+  // Scroll to end
+  row.scrollLeft = row.scrollWidth;
+}
+
+// ── MAIN LOOP ─────────────────────────────────────────────────
+function frame() {
+  if (!running) return;
+  syncCanvas();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  frameCount++;
+
+  const face = detectFace(video);
+  const sx = canvas.width  / (video.videoWidth  || 1);
+  const sy = canvas.height / (video.videoHeight || 1);
+
+  if (face) {
+    const probs    = simulateInference();
+    const smoothed = smooth(probs);
+    const topIdx   = smoothed.indexOf(Math.max(...smoothed));
+    drawBox(face, EMOTIONS[topIdx], smoothed[topIdx], sx, sy);
+    if (frameCount % 4 === 0) updateUI(smoothed);
+  }
+
+  rafId = requestAnimationFrame(frame);
+}
+
+// ── CAMERA ────────────────────────────────────────────────────
+async function startCamera() {
+  try {
+    // Stop existing stream first
+    if (stream) stream.getTracks().forEach(t=>t.stop());
+
+    const constraints = {
+      video: {
+        facingMode,
+        width:  { ideal: 720 },
+        height: { ideal: 960 },
+      },
+      audio: false
+    };
+
+    stream = await navigator.mediaDevices.getUserMedia(constraints);
+    video.srcObject = stream;
+
+    await new Promise((res, rej) => {
+      video.onloadedmetadata = res;
+      video.onerror = rej;
+    });
+    await video.play();
+
+    document.getElementById('placeholder').style.display = 'none';
+    document.getElementById('videoArea').classList.add('running');
+    document.getElementById('liveBadge').textContent = '● LIVE';
+    document.getElementById('liveBadge').classList.add('on');
+
+    document.getElementById('btnStart').disabled = true;
+    document.getElementById('btnStop').disabled  = false;
+    document.getElementById('btnSnap').disabled  = false;
+    document.getElementById('btnFlip').disabled  = false;
+
+    running = true;
+    lastTime = performance.now();
+    frame();
+    showToast('📷 Caméra activée !');
+
+  } catch(err) {
+    console.error('Camera error:', err);
+    handleCameraError(err);
+  }
+}
+
+function handleCameraError(err) {
+  const name = err.name || '';
+  // Show detailed permission screen
+  document.getElementById('permScreen').classList.add('show');
+
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+    showToast('❌ Permission caméra refusée');
+  } else if (name === 'NotFoundError') {
+    showToast('❌ Aucune caméra détectée');
+  } else if (name === 'NotReadableError') {
+    showToast('❌ Caméra utilisée par une autre app');
+  } else if (location.protocol !== 'https:' && location.hostname !== 'localhost') {
+    showToast('❌ HTTPS requis pour la caméra');
+  } else {
+    showToast('❌ Erreur caméra : ' + (err.message || name));
+  }
+}
+
+function retryCamera() {
+  document.getElementById('permScreen').classList.remove('show');
+  setTimeout(startCamera, 300);
+}
+
+function stopCamera() {
+  running = false;
+  if (rafId) cancelAnimationFrame(rafId);
+  if (stream) stream.getTracks().forEach(t=>t.stop());
+
+  document.getElementById('placeholder').style.display = 'flex';
+  document.getElementById('videoArea').classList.remove('running');
+  document.getElementById('liveBadge').textContent = 'OFFLINE';
+  document.getElementById('liveBadge').classList.remove('on');
+
+  document.getElementById('btnStart').disabled = false;
+  document.getElementById('btnStop').disabled  = true;
+  document.getElementById('btnSnap').disabled  = true;
+  document.getElementById('btnFlip').disabled  = true;
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  showToast('⏹ Caméra arrêtée');
+}
+
+async function flipCamera() {
+  facingMode = facingMode === 'user' ? 'environment' : 'user';
+  running = false;
+  if (rafId) cancelAnimationFrame(rafId);
+  if (stream) stream.getTracks().forEach(t=>t.stop());
+  document.getElementById('btnStart').disabled = true;
+  document.getElementById('btnStop').disabled  = true;
+  document.getElementById('btnFlip').disabled  = true;
+  showToast(facingMode === 'user' ? '🤳 Caméra frontale' : '📷 Caméra arrière');
+  await startCamera();
+}
+
+function takeSnap() {
+  const flash = document.getElementById('flash');
+  flash.classList.add('active');
+  setTimeout(() => flash.classList.remove('active'), 120);
+
+  const tmp = document.createElement('canvas');
+  tmp.width  = video.videoWidth;
+  tmp.height = video.videoHeight;
+  const tc = tmp.getContext('2d');
+  tc.save();
+  tc.translate(tmp.width, 0); tc.scale(-1, 1);
+  tc.drawImage(video, 0, 0);
+  tc.restore();
+  const sx = tmp.width/canvas.width, sy = tmp.height/canvas.height;
+  tc.save(); tc.scale(sx, sy);
+  tc.drawImage(canvas, 0, 0);
+  tc.restore();
+
+  const a = document.createElement('a');
+  a.download = `emotion_${Date.now()}.jpg`;
+  a.href = tmp.toDataURL('image/jpeg', .92);
+  a.click();
+  showToast('📸 Photo enregistrée !');
+}
+
+// ── TOAST ─────────────────────────────────────────────────────
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2800);
+}
+
+// ── INIT ──────────────────────────────────────────────────────
+window.addEventListener('resize', syncCanvas);
+syncCanvas();
+
+// Warn if not HTTPS (and not localhost)
+if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+  showToast('⚠️ HTTPS requis pour la caméra mobile');
+}
+</script>
+</body>
+</html>
